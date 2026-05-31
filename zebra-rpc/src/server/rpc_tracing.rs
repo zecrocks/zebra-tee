@@ -36,12 +36,24 @@ use tracing::{info_span, Instrument};
 #[derive(Clone)]
 pub struct RpcTracingMiddleware<S> {
     service: S,
+
+    /// Whether to record the real RPC method name in the span.
+    ///
+    /// When `false`, the `rpc.method` field is recorded as `"redacted"` so that
+    /// the contents of user requests cannot leak through tracing. See
+    /// [`crate::config::rpc::Config::log_rpc_requests`].
+    log_requests: bool,
 }
 
 impl<S> RpcTracingMiddleware<S> {
     /// Create a new `RpcTracingMiddleware` with the given `service`.
-    pub fn new(service: S) -> Self {
-        Self { service }
+    ///
+    /// If `log_requests` is `false`, the RPC method name is redacted from the span.
+    pub fn new(service: S, log_requests: bool) -> Self {
+        Self {
+            service,
+            log_requests,
+        }
     }
 }
 
@@ -53,7 +65,13 @@ where
 
     fn call(&self, request: jsonrpsee::types::Request<'a>) -> Self::Future {
         let service = self.service.clone();
-        let method = request.method_name().to_owned();
+        // Redact the method name unless request logging is explicitly enabled, so
+        // user request contents never reach the tracing subscriber.
+        let method = if self.log_requests {
+            request.method_name().to_owned()
+        } else {
+            "redacted".to_owned()
+        };
 
         // Create span OUTSIDE the async block so it's properly registered
         // with the tracing subscriber before the future starts.

@@ -68,6 +68,21 @@ pub struct Config {
 
     /// The maximum size of the response body in bytes.
     pub max_response_body_size: usize,
+
+    /// Whether to log per-request RPC details (method names, and truncated
+    /// request/response bodies via the jsonrpsee request logger).
+    ///
+    /// When this is `false`, Zebra strips all per-request information from its
+    /// logging and metrics paths: the jsonrpsee request logger is not installed,
+    /// the `rpc.method` tracing field is recorded as `"redacted"`, and the
+    /// Prometheus metrics use a constant `"redacted"` method label instead of the
+    /// real method name. This makes it impossible for the contents or shape of
+    /// user requests to leak through logs or metrics.
+    ///
+    /// This is the key switch for confidential/TEE deployments that must
+    /// provably not log user requests. It defaults to `true` to preserve the
+    /// upstream observability behaviour for ordinary deployments.
+    pub log_rpc_requests: bool,
 }
 
 // This impl isn't derivable because it depends on features.
@@ -95,6 +110,10 @@ impl Default for Config {
 
             // 50 MiB
             max_response_body_size: 52_428_800,
+
+            // Preserve upstream observability behaviour by default. TEE/confidential
+            // deployments set this to `false` to guarantee no request logging.
+            log_rpc_requests: true,
         }
     }
 }

@@ -1,0 +1,25 @@
+[package]
+name = "tee-verifier"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Standalone verifier for a Zebra TEE node: proves the live TLS cert was generated inside an attested SEV-SNP enclave running the published code"
+publish = false
+
+[[bin]]
+name = "tee-verifier"
+path = "src/main.rs"
+
+[dependencies]
+tee-attestation = { path = "../tee-attestation", features = ["verify"] }
+
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "io-util", "time"] }
+tokio-rustls = "0.26"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+rustls-pki-types = "1"
+webpki-roots = "0.26"
+
+serde_json = { workspace = true }
+clap = { workspace = true, features = ["derive"] }
+hex = { workspace = true }
+thiserror = { workspace = true }

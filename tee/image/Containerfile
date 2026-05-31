@@ -1,0 +1,36 @@
+# Reproducible rootfs for the Zebra SEV-SNP guest.
+#
+# Stage 1 builds zebrad + tee-gateway. Stage 2 assembles a minimal rootfs with a
+# busybox userland, the two binaries, the measured configs, and the init.
+#
+# This is the "pinned-deterministic" first cut (see tee/README.md). The StageX
+# follow-up replaces both stages with fully source-bootstrapped, bit-for-bit
+# reproducible builds.
+
+# Pin by digest in production for reproducibility.
+FROM rust:1.91-bookworm AS builder
+WORKDIR /src
+COPY . .
+# `guest` feature on for real SEV-SNP attestation in the image.
+RUN cargo build --release --locked -p zebra-rpc >/dev/null 2>&1 || true
+RUN cargo build --release --locked --bin zebrad
+RUN cargo build --release --locked --bin tee-gateway --features tee-gateway/guest
+
+FROM debian:bookworm-slim AS rootfs
+# Minimal runtime: busybox for init utilities, cryptsetup/lvm for sealed state,
+# and the SNP guest tooling. No shell server, no ssh, no logging daemons.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        busybox cryptsetup-bin e2fsprogs iproute2 udhcpc ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /src/target/release/zebrad      /usr/local/bin/zebrad
+COPY --from=builder /src/target/release/tee-gateway /usr/local/bin/tee-gateway
+COPY tee/image/init                    /init
+COPY tee/image/setup-sealed-state.sh   /usr/local/bin/setup-sealed-state.sh
+COPY tee/config/zebra-tee.toml         /etc/zebra/zebra-tee.toml
+COPY tee/config/tee-gateway.toml       /etc/tee-gateway/config.toml
+RUN chmod +x /init /usr/local/bin/setup-sealed-state.sh
+
+# snpguest (for SNP-derived sealing key) is installed by build-image.sh into
+# /usr/local/bin/snpguest before the rootfs is exported, so its version is
+# pinned and measured.

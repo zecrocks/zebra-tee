@@ -1,0 +1,50 @@
+#!/bin/sh
+# PID 1 for the Zebra SEV-SNP guest.
+#
+# Deliberately minimal: no shell login, no ssh, no syslog/journald, no remote
+# log shipping. Everything this script does is covered by the launch
+# measurement, so a verifier can audit the exact boot behaviour from source.
+set -eu
+
+echo "[init] booting Zebra TEE guest"
+
+# Core pseudo-filesystems.
+mount -t proc     proc     /proc
+mount -t sysfs    sysfs    /sys
+mount -t devtmpfs devtmpfs /dev    2>/dev/null || true
+mount -t tmpfs    tmpfs    /run
+mkdir -p /run/lock
+
+# The SEV-SNP guest device must be present, otherwise attestation is impossible
+# and we refuse to serve.
+if [ ! -e /dev/sev-guest ]; then
+    echo "[init] FATAL: /dev/sev-guest not present — not a confidential guest" >&2
+    exec sh -c 'while true; do sleep 3600; done'
+fi
+
+# Confidential, integrity-protected scratch for the RocksDB chain state and the
+# gateway's sealed ACME cache. The key is *derived inside the enclave* from the
+# SNP-sealing key, so the volume is only decryptable by this exact measured
+# guest. The chain itself is public, but this prevents tampering/rollback and
+# keeps the gateway's ACME account material enclave-bound.
+/usr/local/bin/setup-sealed-state.sh
+
+# Bring up loopback for the gateway <-> zebrad hop.
+ip link set lo up 2>/dev/null || true
+# Bring up the primary NIC via DHCP for public TLS + Zcash P2P.
+ip link set eth0 up 2>/dev/null || true
+udhcpc -i eth0 -q 2>/dev/null || true
+
+echo "[init] starting zebrad (loopback RPC, no request logging)"
+/usr/local/bin/zebrad -c /etc/zebra/zebra-tee.toml start &
+ZEBRA_PID=$!
+
+echo "[init] starting tee-gateway (in-enclave TLS + attestation)"
+/usr/local/bin/tee-gateway --config /etc/tee-gateway/config.toml &
+GATEWAY_PID=$!
+
+# If either critical process exits, halt rather than run in a degraded,
+# possibly-unattested state.
+wait -n "$ZEBRA_PID" "$GATEWAY_PID" 2>/dev/null || wait "$ZEBRA_PID" "$GATEWAY_PID"
+echo "[init] a critical process exited; halting"
+poweroff -f

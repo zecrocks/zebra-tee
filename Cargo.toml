@@ -12,6 +12,9 @@ members = [
         "zebra-utils",
         "tower-batch-control",
         "tower-fallback",
+        "tee-attestation",
+        "tee-gateway",
+        "tee-verifier",
 ]
 
 # Use the edition 2021 dependency resolver in the workspace, to match the crates

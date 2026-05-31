@@ -1,0 +1,33 @@
+[package]
+name = "tee-attestation"
+version = "0.1.0"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "Shared AMD SEV-SNP attestation-bundle types and verification for running Zebra in a TEE"
+publish = false
+
+[features]
+# Pure types + report_data computation only (no AMD/SEV hardware crates).
+default = []
+# Pulls in the `sev` crate so a guest can request an attestation report.
+guest = ["dep:sev"]
+# Pulls in the `sev` crate so a client can verify the AMD certificate chain
+# and the attestation report signature.
+verify = ["dep:sev"]
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+base64 = { workspace = true }
+bincode = { workspace = true }
+thiserror = { workspace = true }
+x509-parser = "0.16"
+
+# The `sev` crate (virtee/sev) talks to /dev/sev-guest for report generation and
+# provides AMD certificate-chain + report-signature verification. It compiles on
+# Linux without SEV hardware; the device is only required at runtime.
+# `crypto_nossl` selects the pure-Rust (p384/sha2) chain + report verification
+# path, avoiding an OpenSSL dependency in the enclave and the verifier.
+sev = { version = "4", default-features = false, features = ["snp", "crypto_nossl"], optional = true }

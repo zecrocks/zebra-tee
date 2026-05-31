@@ -10,7 +10,10 @@
 use std::{fmt, panic};
 
 use cookie::Cookie;
-use jsonrpsee::server::{middleware::rpc::RpcServiceBuilder, Server, ServerHandle};
+use jsonrpsee::server::{
+    middleware::rpc::{layer::RpcLoggerLayer, RpcServiceBuilder},
+    Server, ServerHandle,
+};
 use tokio::task::JoinHandle;
 use tracing::*;
 
@@ -135,11 +138,17 @@ impl RpcServer {
 
         let http_middleware = tower::ServiceBuilder::new().layer(http_middleware_layer);
 
+        // When request logging is disabled (e.g. in TEE deployments that must
+        // provably not log user requests), we omit the jsonrpsee request logger
+        // entirely and tell our own tracing/metrics middleware to redact method
+        // names. `option_layer` keeps the builder's type uniform either way.
+        let log_rpc_requests = conf.log_rpc_requests;
+
         let rpc_middleware = RpcServiceBuilder::new()
-            .rpc_logger(1024)
+            .option_layer(log_rpc_requests.then(|| RpcLoggerLayer::new(1024)))
             .layer_fn(FixRpcResponseMiddleware::new)
-            .layer_fn(RpcMetricsMiddleware::new)
-            .layer_fn(RpcTracingMiddleware::new);
+            .layer_fn(move |service| RpcMetricsMiddleware::new(service, log_rpc_requests))
+            .layer_fn(move |service| RpcTracingMiddleware::new(service, log_rpc_requests));
 
         let server = Server::builder()
             .http_only()

@@ -1,0 +1,55 @@
+# Zebra configuration for confidential (AMD SEV-SNP TEE) deployment.
+#
+# This config is baked into the measured guest image, so its contents are
+# covered by the SEV-SNP launch measurement and are auditable from source.
+#
+# Hardening goals:
+#   * RPC is bound to loopback only — the only way in is through tee-gateway,
+#     which terminates TLS and attests the connection.
+#   * No request logging: `log_rpc_requests = false` strips RPC method names and
+#     bodies from logs and metrics (see zebra-rpc/src/server.rs).
+#   * No off-box telemetry: no log file, no journald, no Prometheus endpoint,
+#     no health endpoint.
+
+[network]
+network = "Mainnet"
+listen_addr = "[::]:8233"
+cache_dir = "/var/lib/zebra/.cache/zebra"
+
+[rpc]
+# Loopback only. tee-gateway proxies the public TLS endpoint to here.
+listen_addr = "127.0.0.1:8232"
+cookie_dir = "/var/lib/zebra/.cache/zebra"
+
+# The gateway is the security boundary (public TLS + attestation). Cookie auth
+# is disabled so external clients can reach the public RPC through the gateway.
+enable_cookie_auth = false
+
+# CRITICAL for the no-request-logging guarantee: never log RPC method names or
+# bodies, and never label metrics by method.
+log_rpc_requests = false
+
+[state]
+cache_dir = "/var/lib/zebra/.cache/zebra"
+
+[tracing]
+use_color = false
+
+# Keep operational logs but never request details. With `log_rpc_requests=false`
+# the RPC method is already recorded as "redacted"; this filter is defense in
+# depth. Do NOT enable trace/debug in a confidential deployment.
+filter = "info"
+
+# Off-box logging MUST stay disabled. Do not set `log_file`. Do not set
+# `use_journald = true`. The measured image ships no log shipper.
+
+[metrics]
+# Prometheus metrics MUST stay disabled: per-method metric cardinality would
+# leak the user request stream. Do not set `endpoint_addr`.
+
+[health]
+# No health endpoint: it is unnecessary inside the enclave and would be another
+# unattested surface. Liveness is observed via the attested RPC itself.
+
+[mining]
+# Not a mining node.

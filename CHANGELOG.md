@@ -5,6 +5,22 @@ All notable changes to Zebra are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Added
+
+- Confidential (AMD SEV-SNP TEE) deployment for Zebra. New `tee/` tooling plus
+  the `tee-attestation`, `tee-gateway`, and `tee-verifier` crates let Zebra run
+  in an enclave where the Let's Encrypt TLS certificate is generated inside the
+  TEE and bound to the SEV-SNP attestation report (`REPORT_DATA = SHA-512(SPKI)`),
+  so anyone can verify the cert was generated in the enclave and that the
+  published, reproducibly-built code is running. See `tee/README.md`.
+- New `rpc.log_rpc_requests` config option (default `true`). When set to `false`,
+  Zebra strips RPC method names and bodies from logs and metrics (the jsonrpsee
+  request logger is not installed, and the `rpc.method` tracing field and metric
+  label become `"redacted"`), supporting deployments that must provably not log
+  user requests.
+
 ## [Zebra 4.5.1](https://github.com/ZcashFoundation/zebra/releases/tag/v4.5.0) - 2026-05-29
 
 This hotfix release fixes a critical security issues that was not correctly

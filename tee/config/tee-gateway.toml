@@ -1,0 +1,47 @@
+# tee-gateway configuration (baked into the measured guest image).
+#
+# Every field here is covered by the SEV-SNP launch measurement. In particular,
+# the `[reproducible_build]` section is published verbatim in the attestation
+# bundle so a verifier can recompute the expected measurement from the same
+# inputs and compare it to the AMD-signed report.
+
+# Public DNS name the Let's Encrypt certificate is issued for.
+domain = "zebra.example.com"
+
+# ACME account contact (Let's Encrypt expiry notifications).
+acme_contact_email = "admin@example.com"
+
+# Use staging for testing; set to false only for the real production cert.
+acme_staging = true
+
+# Public HTTPS endpoint (all RPC enters here).
+https_listen_addr = "0.0.0.0:443"
+
+# Plain-HTTP ACME HTTP-01 challenge responder (only used during issuance).
+acme_http_listen_addr = "0.0.0.0:80"
+
+# Loopback zebrad RPC to proxy to.
+upstream_rpc_addr = "127.0.0.1:8232"
+
+# Sealed cache directory (dm-crypt volume keyed by an SNP-derived key).
+cache_dir = "/var/lib/tee-gateway"
+
+# AMD CPU product line for VCEK/KDS lookups: "Milan" (EPYC 7003) or
+# "Genoa" (EPYC 9004). Must match your hardware.
+amd_product = "Milan"
+
+# VMPL to request the attestation report at (0 = highest privilege).
+vmpl = 0
+
+# Reproducible-build inputs. These are filled in by `tee/measure.sh` from the
+# actual built artifacts and committed to tee/measurements/<release>.json. The
+# values below are placeholders.
+[reproducible_build]
+ovmf_sha384 = "REPLACE_WITH_OVMF_SHA384"
+kernel_sha384 = "REPLACE_WITH_KERNEL_SHA384"
+initrd_sha384 = "REPLACE_WITH_INITRD_SHA384"
+cmdline = "console=ttyS0 root=/dev/vda1 ro rootfstype=ext4 init=/init"
+vcpu_type = "EPYC-v4"
+vcpu_count = 4
+source_commit = "REPLACE_WITH_GIT_COMMIT"
+image_digest = "REPLACE_WITH_IMAGE_DIGEST"

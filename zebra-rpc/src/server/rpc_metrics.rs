@@ -26,12 +26,24 @@ use jsonrpsee::{
 #[derive(Clone)]
 pub struct RpcMetricsMiddleware<S> {
     service: S,
+
+    /// Whether to label metrics with the real RPC method name.
+    ///
+    /// When `false`, a constant `"redacted"` label is used so that the shape of
+    /// the user request stream cannot be inferred from per-method metric
+    /// cardinality. See [`crate::config::rpc::Config::log_rpc_requests`].
+    log_requests: bool,
 }
 
 impl<S> RpcMetricsMiddleware<S> {
     /// Create a new `RpcMetricsMiddleware` with the given `service`.
-    pub fn new(service: S) -> Self {
-        Self { service }
+    ///
+    /// If `log_requests` is `false`, the method label is redacted.
+    pub fn new(service: S, log_requests: bool) -> Self {
+        Self {
+            service,
+            log_requests,
+        }
     }
 }
 
@@ -43,7 +55,13 @@ where
 
     fn call(&self, request: jsonrpsee::types::Request<'a>) -> Self::Future {
         let service = self.service.clone();
-        let method = request.method_name().to_owned();
+        // Redact the method label unless request logging is explicitly enabled, so
+        // the user request stream can't be reconstructed from metric cardinality.
+        let method = if self.log_requests {
+            request.method_name().to_owned()
+        } else {
+            "redacted".to_owned()
+        };
         let start = Instant::now();
 
         // Increment active requests gauge
